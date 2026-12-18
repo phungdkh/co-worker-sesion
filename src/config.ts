@@ -13,6 +13,9 @@ const EnvSchema = z.object({
   MCP_PATH: z.string().startsWith('/').default('/mcp'),
   REALTIME_PATH: z.string().startsWith('/').default('/socket.io'),
   DATABASE_URL: z.string().min(1).default('file:./data/shared-sessions.db'),
+  AGY_SESSIONS_DIR: z.string().optional(),
+  CODEX_SESSIONS_DIR: z.string().optional(),
+  CLAUDE_SESSIONS_DIR: z.string().optional(),
   CORS_ALLOWED_ORIGINS: z
     .string()
     .default('http://localhost:3000,http://localhost:5173')
@@ -24,13 +27,7 @@ const EnvSchema = z.object({
     ),
   AUTH_TOKENS_JSON: z
     .string()
-    .default(
-      JSON.stringify({
-        tok_alice: { userId: 'usr_alice', teamId: 'team_alpha', name: 'Alice' },
-        tok_bob: { userId: 'usr_bob', teamId: 'team_alpha', name: 'Bob' },
-        tok_carol: { userId: 'usr_carol', teamId: 'team_beta', name: 'Carol' },
-      })
-    )
+    .default('{}')
     .transform((raw) => z.record(z.string(), AuthUserSchema).parse(JSON.parse(raw))),
 });
 

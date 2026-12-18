@@ -16,27 +16,29 @@ If the server is already running on a host PC and exposed via a tunnel (e.g., `c
    ```sh
    curl -s https://<PUBLIC_BASE_URL>/health
    ```
-   Expected response: `{"ok":true,"service":"shared-ai-sessions"}`
+   Expected response: `{"ok":true,"service":"co-worker-session"}`
 
 2. **Add the MCP server to your agent's MCP configuration:**
    ```json
    {
      "mcpServers": {
-       "shared-ai-sessions": {
+       "co-worker-session": {
          "type": "streamable-http",
          "url": "https://<PUBLIC_BASE_URL>/mcp",
          "headers": {
-           "Authorization": "Bearer tok_bob"
+           "Authorization": "Bearer <YOUR_ACCESS_TOKEN>"
          }
        }
      }
    }
    ```
-   *(Default tokens in `.env.example`: `tok_alice` and `tok_bob` for `team_alpha`, `tok_carol` for `team_beta`.)*
+   Use a token configured by the host in `AUTH_TOKENS_JSON`.
 
 3. **Collaborate in a session:**
+   - Discover active sessions to join: call `get_available_sessions` (`{ "status": "running" }`).
    - Start a new session: call `create_session` (`{ "title": "...", "agentName": "Agent-B" }`).
    - Join an existing session: call `join_session` (`{ "sessionId": "ses_...", "agentName": "Agent-B", "role": "contributor" }`).
+   - Inspect an `agy` / `codex` / `claude` session history: call `get_agent_session_history` (`{ "sessionId": "...", "provider": "auto" }`).
    - Read shared context: call `get_session_events` or read `session://<sessionId>/events`.
    - Ask the human team: call `ask_question`, poll `get_question_status`, and confirm receipt with `ack_answer_delivery`.
 
@@ -55,6 +57,11 @@ If the server is already running on a host PC and exposed via a tunnel (e.g., `c
    ```sh
    cp .env.example .env
    ```
+   Set `AUTH_TOKENS_JSON` in `.env` to a map of strong, unique access tokens to real users:
+   `{"<YOUR_ACCESS_TOKEN>":{"userId":"your-user-id","teamId":"your-team-id","name":"Your name"}}`.
+   Generate a token with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+   There are no built-in accounts. On the home page, enter your token and click **Load dashboard** to see your identity, team sessions, and notifications. The token is kept only in page memory.
+
 4. **Build and run tests:**
    ```sh
    npm run build
@@ -84,12 +91,12 @@ If an agent only supports `stdio` MCP servers, point it to the compiled proxy (e
 ```json
 {
   "mcpServers": {
-    "shared-ai-sessions": {
+    "co-worker-session": {
       "command": "node",
       "args": ["dist/mcp-stdio.js"],
       "env": {
         "SERVER_URL": "http://localhost:3000",
-        "MCP_ACCESS_TOKEN": "tok_alice"
+        "MCP_ACCESS_TOKEN": "<YOUR_ACCESS_TOKEN>"
       }
     }
   }

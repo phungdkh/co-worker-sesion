@@ -1,5 +1,5 @@
 {
-  "name": "shared-ai-sessions",
+  "name": "co-worker-session",
   "version": "0.1.0",
   "description": "Shared AI Sessions MCP Server and Team Collaboration Hub",
   "type": "module",

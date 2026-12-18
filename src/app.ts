@@ -11,6 +11,7 @@ import type { AppConfig, AuthUser } from './config.js';
 import { openDatabase } from './db.js';
 import { AppError } from './errors.js';
 import { createSessionMcpServer } from './mcp/mcp-server.js';
+import { AgentHistoryService } from './services/agent-history-service.js';
 import {
   SessionService,
   type NotificationRecord,
@@ -38,6 +39,11 @@ export function createApp(config: AppConfig): AppInstance {
   const db = openDatabase(config.DATABASE_URL);
   const auth = new AuthService(config.AUTH_TOKENS_JSON);
   const sessionService = new SessionService(db, auth, config.PUBLIC_BASE_URL);
+  const agentHistoryService = new AgentHistoryService({
+    agyDir: config.AGY_SESSIONS_DIR,
+    codexDir: config.CODEX_SESSIONS_DIR,
+    claudeDir: config.CLAUDE_SESSIONS_DIR,
+  });
 
   const app = express();
   app.set('trust proxy', 'loopback');
@@ -63,10 +69,29 @@ export function createApp(config: AppConfig): AppInstance {
   };
 
   app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'shared-ai-sessions' });
+    res.json({ ok: true, service: 'co-worker-session' });
   });
 
   // --- Human Web UI REST API ---
+  app.get('/me', requireAuth, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ user: req.user!, members: auth.listTeamMembers(req.user!.teamId), realtimePath: config.REALTIME_PATH });
+  });
+
+  app.get('/sessions', requireAuth, (req, res, next) => {
+    try {
+      const statusParam = typeof req.query.status === 'string' ? req.query.status : undefined;
+      const status = statusParam
+        ? z.enum(['running', 'completed', 'failed', 'interrupted', 'cancelled', 'all']).parse(statusParam)
+        : undefined;
+      const limitRaw = req.query.limit !== undefined ? Number(req.query.limit) : undefined;
+      const limit = limitRaw !== undefined && Number.isFinite(limitRaw) ? limitRaw : undefined;
+      res.json(sessionService.getAvailableSessions(req.user!, { status, limit }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.post('/sessions', requireAuth, (req, res, next) => {
     try {
       const body = z
@@ -227,10 +252,30 @@ export function createApp(config: AppConfig): AppInstance {
     }
   });
 
+  app.get('/agent-sessions/:sessionId/history', requireAuth, (req, res, next) => {
+    try {
+      const providerParam = typeof req.query.provider === 'string' ? req.query.provider : undefined;
+      const provider = providerParam
+        ? z.enum(['auto', 'agy', 'codex', 'claude']).parse(providerParam)
+        : undefined;
+      const limitRaw = req.query.limit !== undefined ? Number(req.query.limit) : undefined;
+      const limit = limitRaw !== undefined && Number.isFinite(limitRaw) ? limitRaw : undefined;
+      res.json(
+        agentHistoryService.getSessionHistory(req.user!, {
+          sessionId: String(req.params.sessionId),
+          provider,
+          limit,
+        })
+      );
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // --- MCP Streamable HTTP Endpoint (/mcp) ---
   app.all(config.MCP_PATH, requireAuth, async (req, res) => {
     const user = req.user!;
-    const mcpServer = createSessionMcpServer(sessionService, () => user);
+    const mcpServer = createSessionMcpServer(sessionService, () => user, agentHistoryService);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });

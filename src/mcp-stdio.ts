@@ -13,7 +13,7 @@ const serverUrl = process.env.SERVER_URL ?? 'http://localhost:3000';
 const accessToken = process.env.MCP_ACCESS_TOKEN ?? '';
 
 async function main(): Promise<void> {
-  const client = new Client({ name: 'shared-ai-sessions-stdio-proxy', version: '0.1.0' });
+  const client = new Client({ name: 'co-worker-session-stdio-proxy', version: '0.1.0' });
   const httpTransport = new StreamableHTTPClientTransport(new URL('/mcp', serverUrl), {
     requestInit: {
       headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   await client.connect(httpTransport);
 
   const proxyServer = new Server(
-    { name: 'shared-ai-sessions-stdio-proxy', version: '0.1.0' },
+    { name: 'co-worker-session-stdio-proxy', version: '0.1.0' },
     { capabilities: { tools: {}, resources: {} } }
   );
 

@@ -1,6 +1,7 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AuthUser } from '../config.js';
+import type { AgentHistoryService } from '../services/agent-history-service.js';
 import type { SessionService } from '../services/session-service.js';
 
 function jsonContent(data: unknown) {
@@ -11,10 +12,11 @@ function jsonContent(data: unknown) {
 
 export function createSessionMcpServer(
   sessionService: SessionService,
-  getUser: () => AuthUser
+  getUser: () => AuthUser,
+  agentHistoryService?: AgentHistoryService
 ): McpServer {
   const server = new McpServer({
-    name: 'shared-ai-sessions',
+    name: 'co-worker-session',
     version: '0.1.0',
   });
 
@@ -30,6 +32,29 @@ export function createSessionMcpServer(
     },
     async (args) => jsonContent(sessionService.createSession(getUser(), args))
   );
+
+  server.tool(
+    'get_available_sessions',
+    'List available shared sessions in the authenticated user team that agents can join.',
+    {
+      status: z.enum(['running', 'completed', 'failed', 'interrupted', 'cancelled', 'all']).optional(),
+      limit: z.number().int().positive().max(200).optional(),
+    },
+    async (args) => jsonContent(sessionService.getAvailableSessions(getUser(), args))
+  );
+
+  if (agentHistoryService) {
+    server.tool(
+      'get_agent_session_history',
+      'Read an agy, codex, or claude session by sessionId and return the session owner history: what they asked the agent, what the agent did, and the agent responses.',
+      {
+        sessionId: z.string().min(1),
+        provider: z.enum(['auto', 'agy', 'codex', 'claude']).optional(),
+        limit: z.number().int().positive().max(500).optional(),
+      },
+      async (args) => jsonContent(agentHistoryService.getSessionHistory(getUser(), args))
+    );
+  }
 
   server.tool(
     'join_session',

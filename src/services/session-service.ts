@@ -287,6 +287,90 @@ export class SessionService extends EventEmitter {
     };
   }
 
+  getAvailableSessions(
+    user: AuthUser,
+    options: {
+      status?: 'running' | 'completed' | 'failed' | 'interrupted' | 'cancelled' | 'all';
+      limit?: number;
+    } = {}
+  ) {
+    const statusFilter = options.status ?? 'running';
+    const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
+
+    const rows = (
+      statusFilter === 'all'
+        ? this.db
+            .prepare(
+              `SELECT * FROM sessions
+               WHERE team_id = ?
+               ORDER BY updated_at DESC, created_at DESC
+               LIMIT ?`
+            )
+            .all(user.teamId, limit)
+        : this.db
+            .prepare(
+              `SELECT * FROM sessions
+               WHERE team_id = ? AND status = ?
+               ORDER BY updated_at DESC, created_at DESC
+               LIMIT ?`
+            )
+            .all(user.teamId, statusFilter, limit)
+    ) as Array<{
+      id: string;
+      team_id: string;
+      owner_user_id: string;
+      title: string | null;
+      status: string;
+      created_at: string;
+      updated_at: string;
+      version: number;
+    }>;
+
+    const participantsStmt = this.db.prepare(
+      `SELECT id AS agentId, agent_name AS agentName, user_id AS userId, role, joined_at AS joinedAt, last_seen_at AS lastSeenAt
+       FROM agent_participants
+       WHERE session_id = ?
+       ORDER BY joined_at ASC`
+    );
+    const seqStmt = this.db.prepare(
+      `SELECT COALESCE(MAX(sequence), 0) AS latest_sequence FROM session_events WHERE session_id = ?`
+    );
+
+    const sessions = rows.map((row) => {
+      const participants = participantsStmt.all(row.id) as Array<{
+        agentId: string;
+        agentName: string;
+        userId: string;
+        role: string;
+        joinedAt: string;
+        lastSeenAt: string;
+      }>;
+      const seqRow = seqStmt.get(row.id) as { latest_sequence: number };
+
+      return {
+        sessionId: row.id,
+        teamId: row.team_id,
+        ownerUserId: row.owner_user_id,
+        title: row.title,
+        status: row.status,
+        version: row.version,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        latestSequence: seqRow.latest_sequence,
+        participantCount: participants.length,
+        participants,
+        sessionUrl: `${this.publicBaseUrl}/sessions/${row.id}`,
+      };
+    });
+
+    return {
+      teamId: user.teamId,
+      statusFilter,
+      count: sessions.length,
+      sessions,
+    };
+  }
+
   getSessionSnapshot(user: AuthUser, sessionId: string) {
     const session = this.requireSessionAccess(sessionId, user);
     const participants = this.db
